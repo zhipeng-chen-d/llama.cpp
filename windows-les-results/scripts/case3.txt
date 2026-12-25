@@ -1,0 +1,299 @@
+# LComni 备忘（2026-12-05）
+
+> 关于 `tc-mb/llama.cpp-omni` 的 iOS 客户端 LComni，以及本机/iPhone 的调试环境。
+> 下次接着干活时看这一份就够了。
+
+---
+
+## 1. TestFlight 安装状态：已完成
+
+| 项目 | 值 |
+|---|---|
+| bundle id | `com.tianchi.Comni` |
+| 显示名 | `LComni` |
+| version | `0.1` |
+| build | `1` |
+| 来源 | TestFlight（作者 tc-mb 邀请） |
+| 安装日期 | 2026-12-05 |
+
+version/build 与源码一致：`MARKETING_VERSION = 0.1`、`CURRENT_PROJECT_VERSION = 1`
+（对应 commit `c4ae744`，提交信息就是 `ios-0.1`）。
+
+**注意**：TestFlight 构建 90 天后过期，到期需作者发新 build。
+
+---
+
+## 2. 源码位置与版本
+
+### 已确认的 commit
+
+```
+hash    = c4ae744b9a2ce86639185d6a2bf3edac4118a534
+subject = ios-0.1
+author  = tc-mb <tianchi_cai@icloud.com>
+date    = Sat Dec 5 01:59:04 2026 +0800
+parents = 无 —— 它是仓库的根提交
+规模    = 3533 files changed, 1338350 insertions
+```
+
+**没有 `ios-0.1` 分支或 tag。** `ios-0.1` 是 master 上的一个 commit。
+（注意：GitHub API 的 `files` 字段会分页截断，只给 60 个；要看全量必须本地 `git show`。）
+
+`app/ios` 部分：66 个文件、39 个 Swift 文件、7984 行。
+
+### 仓库在 Mac 上还是旧的
+
+```
+Mac 路径 : ~/Developer/llama.cpp-omni  (即 /Users/lawbda/Developer/llama.cpp-omni)
+当前 HEAD: d30f00f  "Fix Linux build, standalone server transport, and build docs (#145)"
+           Fri Oct 30 11:32:35 2026
+app/ios  : 不存在
+thirdparty/llama.xcframework : 未构建
+```
+
+真机源码编译前需要先拉到 `c4ae744`，再跑 `app/ios/scripts/build-xcframework.sh`。
+
+### 本机（Windows）的临时克隆
+
+```
+C:\Users\74581\AppData\Local\Temp\llama-omni
+```
+
+sparse checkout 了 `app` / `docs` / `.github`。是临时目录，可能被清理。
+
+---
+
+## 3. 调试环境（已打通，可直接复用）
+
+### Mac
+
+| 项目 | 值 |
+|---|---|
+| SSH | `ssh lawbda@192.168.31.169`（ed25519 免密已配好） |
+| 系统 | macOS 26.7.1，Apple Silicon (arm64) |
+| Xcode | 27.2 (27B52) |
+
+### iPhone
+
+| 项目 | 值 |
+|---|---|
+| 型号 | iPhone 15 Pro Max (iPhone16,2) |
+| UDID | `00008130-0012114A2861401C` |
+| iOS | 27.2.1 (24B156) |
+| 开发者模式 | 已开启 |
+| 连接 | 有线，paired/connected，挂在 Mac 上 |
+| TestFlight | 4.4.1 (697.1) 已装 |
+
+### 常用命令
+
+```bash
+# 设备列表
+xcrun devicectl list devices
+
+# App 列表 —— 必须加 --include-default-apps，否则只返回开发者 App！
+xcrun devicectl device info apps --device 00008130-0012114A2861401C --include-default-apps
+
+# 设备详情（系统版本、存储、开发者模式等）
+xcrun devicectl device info details --device 00008130-0012114A2861401C
+```
+
+> **踩过的坑**：`devicectl device info apps` 默认 `--no-include-default-apps`，
+> 只列开发者签名的 App。一开始因此误判"iPhone 上只装了 1 个 App、TestFlight 没装"。
+> 加上该参数后是 118 个 App。
+
+Windows 端调用时注意引号：用 here-string 写脚本 → `ssh ... "cat > /tmp/x.sh; zsh /tmp/x.sh"`，
+不要用 `awk '{print $1}'` 这种嵌套单引号（会被 PowerShell 吃掉）。
+
+---
+
+## 4. 应用内诊断线索
+
+- 版本核对路径：**设置 → 通用 → 关于 → 版本**
+- 引擎日志（可经 devicectl 或 Xcode 拉出）：
+  `Library/Application Support/LComni/engine.log`
+  —— 用 `startMirroringLogs` 镜像引擎日志，崩溃后仍能留下原因
+- 首启会引导选模型，最后一行是「先不下载，先进去看看」，可空跑界面
+- 模型清单：最小 MiniCPM-V 4.7 1B ≈ 1.78 GB；最大 LES 版 35B-A3B ≈ 16.6 GB
+- 模型存放：`<Application Support>/LComni/Models/<option-id>/`
+  （`model.gguf` + `mmproj.gguf` + `info.json`）
+
+---
+
+## 5. 已知的功能限制（不是 bug）
+
+| 项目 | 状态 |
+|---|---|
+| 思考模式 | **关着**。MiniCPM-V 的 GGUF 模板会无条件闭合 `<think>`，导致空回答，故未启用 |
+| 云端 | 完全没有。只有一个引擎，全在设备上跑 |
+| 助手/场景 | 已删除（`SceneID` 曾从不到达 prompt，四个场景输出完全一致） |
+| 备份 / 定时提醒 / 应用锁 | 未实现，界面上如实标明 |
+| 导出 / 导入 | 有实现（`ArchiveService`），但 UI 未接入 |
+| 搜索、提醒等系统服务 | 仍是设计稿里的 stub |
+
+---
+
+## 6. 真机源码编译的注意事项
+
+`app/README.md` 与 `app/ios/README.md` 里明确写了硬性门槛：
+
+1. **Xcode 27 + Apple Silicon Mac**，iOS 部署目标 **26.0**
+2. **开发形态是 Mac Catalyst**，原文：`Device builds are not wired up: this is development`
+3. **必须携带 `com.apple.developer.kernel.increased-memory-limit` entitlement**
+   - 没有它 iOS 把 App 限死在 3.5 GB
+   - 有它：`os_proc_available_memory()` 从 3.49 GB → 6.39 GB，14.4 GB 文件的 mmap 才成功
+   - 缺这个能力时真机构建报
+     `Provisioning profile doesn't include the Increased Memory Limit capability`
+     —— 这是签名配置问题，**不是 bug**
+4. 构建流程：
+   ```sh
+   app/ios/scripts/build-xcframework.sh   # 三个 slice，约 50s
+   app/ios/scripts/run.sh                 # 默认 Mac Catalyst
+   app/ios/scripts/run.sh --sim           # iOS 模拟器
+   ```
+
+---
+
+## 7. LES 流式专家：0.1 版最有价值的设计
+
+35B-A3B 普通 GGUF 是 15.5 GB，手机装不下。LES 版把每个专家的
+`gate|up|down` 连续排布，一次 `preadv` 取一个专家，专家权重**永不常驻**。
+
+关键机制：
+
+- `streamsExperts(path)` 只读 gguf header 判断（`no_alloc`，不碰那十几个 GB），
+  命中 `les.moe.layout` / `les.moe.descriptor` 才设 `mparams.moe_slot_bank`
+- 解码窗口由 `os_proc_available_memory()` 减去 2400 MiB 基线算出，
+  向下取整到 8、夹到 64；低于 16 就**关掉缓存**而不是半开
+- 三个环境变量必须在 `llama_model_load_from_file` 之前设好（引擎只在加载时读一次）：
+  `LLAMA_MOE_DECODE_WINDOW`、`LLAMA_MOE_LOOKAHEAD_PREFETCH`、
+  `LLAMA_MOE_LOOKAHEAD_PREFETCH_DEPTH`
+- 能力探测放在**编译期**：`build-xcframework.sh` 写 `LCOMNI_EXPERTS_LAYOUT` /
+  `LCOMNI_EXPERTS_DESCRIPTOR` 编译条件，避免模型列表里出现当前二进制打不开的文件
+
+实测（README 记录）：iPhone 12 GB 机型，`mix_q3gud_im` 14.44 GiB，
+`bank=256 window=56 K=8`，稳态 **~20 tok/s**，整段平均 14.3 tok/s（含冷缓存）。
+
+---
+
+## 8. 相关文档
+
+- 仓库：https://github.com/tc-mb/llama.cpp-omni
+- iOS 说明：`app/ios/README.md`（非常详细，架构决策都写了理由）
+- 本地已有测试数据：`D:\ai工作区\les-ios-results\`
+  （`perf_summary.csv`、`decode_stats.csv`、`les_config_and_perf.txt` 等）
+
+---
+
+## 9. 尚未做的事 / 下次可继续
+
+- [x] 下载慢的根因排查与下载器重写（见第 10 节）
+- [x] ~~打一个带新下载器的真机构建实测~~ —— **上游 0.2 已修复，取消**
+- [ ] 升级到 0.2 后确认下载速度是否达标
+- [ ] 从 App 容器里导出 `engine.log` 看实际运行状态
+- [ ] 用 `perf_summary.csv` 的既有数据与 App 实测做对比
+- [ ] 若要走源码真机编译：先把 Mac 仓库 pull 到 `c4ae744`，再解决 entitlement
+- [ ] `C:\Users\74581\AppData\Local\Temp\llama-omni` 可删（需要时会重新 clone）
+
+---
+
+## 10. 下载慢的根因与修复（2026-12-05）
+
+### 现象
+
+iPhone 上 LComni 下载 `MiniCPM5-15B-A2_5B-Q3_gud-LCO.gguf` 卡在
+**2,579,890,176 B（37.8%）**，2.75 小时没有任何字节增长。App 显示"下载失败，
+点重试"，点了也没用。
+
+### 五个根因（都在 `ModelDownloader.swift`）
+
+1. **429 被当致命错误**。镜像站限流返回 `HTTP 429 + Retry-After`，
+   原代码直接 `fail()`。限流本来几秒就恢复，结果整个下载中止。
+2. **重试会绕回死掉的 huggingface.co**。墙内 `huggingface.co` 不是报错，
+   而是黑洞（TCP 连上后永远不回包）。重试计数被它白白耗光，
+   每次重试都要先挂几分钟等它超时。
+3. **UI 重试按钮死锁**。失败后 `done = true` 没复位，`resume()` 被接受但
+   立刻返回，表现就是"点重试没反应"。
+4. **单连接串行下载**。同一条线路实测：1 条连接 **0.7 MB/s**，
+   4 条 **3.2 MB/s**，8 条 **5.6 MB/s**。
+5. **没有断点续传**，只有进度数字。App 一进后台/被杀，那 2.4 GB 就白下了。
+
+### 修改
+
+`app/ios/LComni/Engine/ModelDownloader.swift`（+557 行 / -96 行）
+
+- 每个文件切成 **4 段并行 `Range` 请求**，每段独立 `.partN` 文件
+  （`minimumSegmentBytes` 32 MiB，太小不切）
+- **429 / 503 不再算失败**：读 `Retry-After`，单次最多等 120 s，然后继续
+- **死 host 隔离 10 分钟**（静态表，跨下载共享）：
+  `waitsForConnectivity = false` 让黑洞 host 立刻失败并进隔离名单，
+  下一个文件不再为它付学费
+- **断点续传**：`.partN` + `.plan.json` 记录分段方案；
+  老的单个 `.partial` 文件也会被保留、拼在 `base` 前缀上继续下
+- **`workToken` 状态机**：失败不再把 `done` 锁死，`resume()` 可以在
+  同一个 handle 上真正重来（也就修了第 3 条）
+- 全程写 `download.log`（Documents 隔壁的 Application Support），
+  TestFlight 版也能事后取日志
+
+`AppModel.swift` / `Persistence.swift`
+
+- `Snapshot.pendingDownloadID`：把"正在下的模型"写进快照，
+  重启 / 崩溃 / 杀后台后启动自动续传
+- `startDownload(_:)` 对进行中/失败的下载改为 resume，而不是忽略
+
+### 验证
+
+Mac 上 `/tmp/dltest/` 有独立的 Swift 测试台（`Types.swift` 桩 +
+`Driver.swift` + `server.py` 假镜像站，可控 429 / 死 host / 限速）：
+
+```
+T1 fresh + parallel (4 ranges)            PASS
+T2 resume (4 partially-complete segments) PASS
+T3 rate limit recovered in 2s             PASS
+T4 legacy prefix continued                PASS
+T5 dead endpoint isolated                 PASS
+T6 resume after failure on the same handle PASS
+ALL TESTS PASSED
+```
+
+复跑：`ssh lawbda@192.168.31.169 'cd /tmp/dltest && zsh run.sh'`
+
+### 还没做
+
+新下载器目前只在测试台验证过，还没打进真机包。要实测真实网速，
+需要把改动合进 `app/ios` 后用 devicectl 装到 iPhone
+（依赖第 6 节说的 increased-memory-limit entitlement）。
+
+### 状态：已搁置（2026-12-06）
+
+作者发了 **0.2 版本，上游已修复该下载问题**，所以这套改动不再合入、不再提 PR。
+上面第 10 节的内容留作原理记录；`D:\ai工作区\LComni-download-fix.patch` 可以留着备查，
+也可以直接删，不影响任何东西。真机实测那一步取消。
+
+下次如果 0.2 仍然慢，再回来看这一节。
+
+---
+
+## 11. 0.2 仍然有问题：下载完闪退（2026-12-06）
+
+> 上一节"上游已修复"的结论是错的。0.2 只改了选源，速度上限和内存问题都还在。
+
+### 结论
+
+- **速度**：`for try await byte in bytes` 逐字节循环的上限就是 **0.20 MB/s**，
+  和网速无关。我用本地 355 MB/s 的服务测，这个循环照样只跑 0.20 MB/s。
+  0.2 的快只是"选对了源、少了 15s 卡顿"，天花板没变。
+- **闪退**：真机两次 `JetsamEvent`（6.1 GB / 6.2 GB，`vm-pageshortage`），
+  没有 `.ips`、没有 `engine.log`、`Models/` 为空——死在安装校验，不是加载模型。
+- **安装校验吃内存**：`hash()` 里 `FileHandle.read` 返回的 `Data` 在没有
+  autoreleasepool 的循环里逐块累积。512 MB 文件 → RSS 529 MB；1 GB → 1043 MB。
+  6.8 GB 的模型正好撞上 6.4 GB 上限。
+- **为什么要重下**：进程被杀后 `.partial` 还是完整 6.8 GB，但 `fetch` 里
+  `existing >= file.bytes` 会把它当"脏文件"删掉重来。
+- **0.2 新加的探测也有雷**：`session.data(for:)` 会把整个响应读进内存；
+  源忽略 `Range` 回 200 全量时，2 GB 文件 → 3.7 GB RSS（0.7 秒）。
+
+### 修复（只改 `app/ios/LComni/Engine/ModelDownloader.swift`）
+
+1. 探测改成 header-only：delegate 在 `didReceive response` 里立刻 cancel，一个 body 字节都不读
+
+Summarize the main points of the document above in about 100 words. Be concise and do not list every detail.
