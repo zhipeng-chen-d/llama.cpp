@@ -23,4 +23,10 @@ No changes to non-Windows code paths (`preadv` / `F_NOCACHE` logic untouched).
 
 Peak working set is ~1.6–1.9 GiB lower than the CPU baseline (slot bank instead of the full mmap working set). Decode throughput stays slightly below the CPU baseline (0.68x–0.84x), which is a separate LES decode-path issue and not changed by this PR.
 
-Full report (paired speedups, memory metrics, per-round raw data): `D:\ai工作区\les-bench\RESULTS_WINDOWS_task1.md`.
+## Full results, decode follow-up and reproduction
+
+- **Full validation summary (Task 1 3-arm + Task 3 Qwen3.5/Qwen3.6 + pack/verify/probe + sha256)**: [comment #1](https://github.com/tc-mb/llama.cpp/pull/43#issuecomment-8073055580)
+- **Decode regression follow-up (Windows CPU, `-n 256/192`, direct vs buffered I/O, knob sweep, timing analysis)**: [comment #2](https://github.com/tc-mb/llama.cpp/pull/43#issuecomment-8073586018)
+- **Reports, raw JSONL data, scripts, prompts and pack/verify/probe logs**: branch [`windows-les-results`](https://github.com/zhipeng-chen-d/llama.cpp/tree/windows-les-results/windows-les-results) in my fork (reference archive only, not for merge). See its `README.md` for the exact commands and environment.
+
+Scope of this validation: Windows CPU only. Done: Windows CPU LES vs official CPU mmap baseline, official `15dd768f9` moe-cache comparison (CUDA build, 4096 MiB cache because `-cmoe` needs a GPU backend and the laptop GPU has 8 GB), Windows `PeakWorkingSet64`/`PeakPagefileUsage` metrics, this PR's OVERLAPPED read adaptation, decode regression investigation. Not done: Windows CUDA LES (waiting for the upcoming L3 cache design), Linux/macOS re-benchmarks.
